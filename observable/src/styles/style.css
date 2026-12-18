@@ -1,48 +1,46 @@
 @import url("observablehq:default.css");
-@import url("https://fonts.googleapis.com/css2?family=IBM+Plex+Mono:wght@400;500;600&family=IBM+Plex+Sans:wght@300;400;500;600&display=swap");
 
-/* MotherDuck structure + NextDraft column + Wired tone (stark B/W, hot red) */
+/*
+  Direction: the utility bill. The story turns on one line of a power bill —
+  the supply charge — so the page borrows a bill's vocabulary: shaded form
+  fields, tabular figures, an accounting double rule under the total.
+  Red is reserved for money Mainers lost. Everything else stays quiet.
+*/
 
 :root {
-  --color-ink: #1a1a1a;
-  --color-ink-hard: #000000;
-  --color-body: #757575;
-  --color-muted: #9a9a9a;
-  --color-canvas: #ffffff;
-  --color-surface: #ffffff;
-  --color-surface-soft: #f5f5f5;
-  --color-hairline: #e0e0e0;
-  --color-accent: #eb0000;
-  --color-accent-deep: #d00000;
-  --color-link: #057dbc;
-  --shadow-sticker: 6px 6px 0 0 var(--color-ink-hard);
-  --shadow-sticker-sm: 4px 4px 0 0 var(--color-ink-hard);
-  --radius: 2px;
-  --font-display: "IBM Plex Mono", ui-monospace, monospace;
-  --font-body: "IBM Plex Sans", "Helvetica Neue", sans-serif;
-  --measure: 40rem;          /* NextDraft-like reading column */
-  --measure-wide: min(92vw, 80rem); /* desktop charts / dashboard */
+  --paper: #ffffff;
+  --form: #eaf0f4;          /* shaded bill field */
+  --form-line: #c9d3db;
+  --ink: #1b2430;
+  --body: #3b4451;
+  --muted: #5f6b78;         /* 5.4:1 on white */
+  --rule: #d5dde3;
+  --standard: #5b7083;      /* the fair price */
+  --overcharge: #d7261e;    /* money lost — use nowhere else */
+  --link: #1f5c99;
 
-  --theme-background: var(--color-canvas);
-  --theme-foreground: var(--color-ink);
-  --theme-foreground-muted: var(--color-body);
-  --theme-foreground-faint: var(--color-muted);
-  --theme-foreground-focus: var(--color-link);
-  --theme-background-alt: var(--color-surface-soft);
-  --sans-serif: var(--font-body);
-  --monospace: var(--font-display);
+  --font-ui: "Public Sans", "Helvetica Neue", Arial, sans-serif;
+  --font-read: "Source Serif 4", Georgia, serif;
+
+  --measure: 38rem;
+  --measure-wide: 72rem;
+
+  --theme-background: var(--paper);
+  --theme-background-alt: var(--form);
+  --theme-foreground: var(--ink);
+  --theme-foreground-muted: var(--muted);
+  --theme-foreground-faint: var(--rule);
+  --theme-foreground-focus: var(--link);
+  --sans-serif: var(--font-ui);
+  --serif: var(--font-read);
   color-scheme: light;
 }
 
 body {
-  background-color: var(--color-canvas);
-  background-image: none;
-  color: var(--color-ink);
-  font-family: var(--font-body);
-  min-height: 100vh;
+  background: var(--paper);
+  color: var(--ink);
+  font-family: var(--font-read);
 }
-
-/* Keep the Observable page stack centered; visuals can use the full wide measure */
 
 #observablehq-center,
 #observablehq-main {
@@ -52,337 +50,369 @@ body {
 }
 
 #observablehq-main {
-  padding-left: clamp(1rem, 2.5vw, 2rem);
-  padding-right: clamp(1rem, 2.5vw, 2rem);
-  overflow: visible;
+  padding-left: clamp(1rem, 4vw, 2rem);
+  padding-right: clamp(1rem, 4vw, 2rem);
 }
 
-/* ── Top highlight band (aligns to left edge of text column) ── */
-
-.announce {
-  display: block;
-  width: fit-content;
-  max-width: min(100%, var(--measure));
-  background: var(--color-ink-hard);
-  color: #ffffff;
-  border: 2px solid var(--color-ink-hard);
-  font-family: var(--font-display);
-  font-size: 0.78rem;
-  font-weight: 500;
-  letter-spacing: 0.06em;
-  text-transform: uppercase;
-  text-align: left;
-  padding: 0.5rem 1rem;
-  margin: 0 auto 2rem;
-  margin-left: max(0px, calc((100% - min(100%, var(--measure))) / 2));
-  margin-right: auto;
-  box-shadow: var(--shadow-sticker-sm);
-  animation: slideDown 0.45s ease-out;
+:focus-visible {
+  outline: 2px solid var(--link);
+  outline-offset: 2px;
 }
 
-/* ── Header: solid sticky bar, compacts on scroll ── */
+/* ── Header ── */
 
 #observablehq-header {
-  position: sticky;
-  top: 0;
-  z-index: 100;
-  background: var(--color-canvas);
-  border-bottom: 2px solid var(--color-ink);
-  padding: 1rem clamp(1rem, 4vw, 2rem);
-  margin: 0 0 1.75rem;
-  width: 100vw;
-  max-width: 100vw;
-  margin-left: calc(50% - 50vw);
-  margin-right: calc(50% - 50vw);
-  box-sizing: border-box;
-  text-align: left;
-  transition:
-    padding 0.22s ease,
-    box-shadow 0.22s ease;
-}
-
-#observablehq-header.is-compact {
-  padding-top: 0.4rem;
-  padding-bottom: 0.4rem;
-  box-shadow: 0 2px 0 0 var(--color-hairline);
+  border-bottom: 1px solid var(--rule);
+  padding: 0.9rem clamp(1rem, 4vw, 2rem);
+  margin: 0 0 clamp(2rem, 6vw, 4rem);
 }
 
 #observablehq-header a {
-  color: var(--color-ink-hard);
-  text-decoration: none;
-  font-family: var(--font-display);
-  font-size: 0.8rem;
+  color: var(--ink);
+  font-family: var(--font-ui);
+  font-size: 0.9rem;
   font-weight: 500;
-  letter-spacing: 0.05em;
-  text-transform: uppercase;
-  transition: color 0.15s ease, font-size 0.22s ease;
-}
-
-#observablehq-header.is-compact a {
-  font-size: 0.7rem;
+  text-decoration: none;
 }
 
 #observablehq-header a:hover {
-  color: var(--color-accent);
-}
-
-/* ── Typography: left-aligned text, centered column ── */
-
-h1, h2, h3, h4, h5, h6 {
-  font-family: var(--font-display);
-  color: var(--color-ink-hard);
-  font-weight: 500;
-  letter-spacing: 0.02em;
-  text-align: left;
-  text-shadow: none;
-}
-
-h2 {
-  font-size: 1.2rem;
-  text-transform: uppercase;
-  letter-spacing: 0.05em;
-  margin: 2.75rem auto 1.1rem;
-  padding: 0 0 0.65rem;
-  max-width: var(--measure);
-  border-bottom: none;
-  position: relative;
-}
-
-h2::after {
-  content: "";
-  display: block;
-  width: 3.5rem;
-  height: 3px;
-  background: var(--color-accent);
-  margin: 0.65rem 0 0;
-}
-
-h3 {
-  font-size: 1rem;
-  text-transform: uppercase;
-  letter-spacing: 0.04em;
-  margin: 2.25rem auto 0.85rem;
-  max-width: var(--measure);
-}
-
-p {
-  color: var(--color-body);
-  line-height: 1.7;
-  font-size: 1.08rem;
-  max-width: var(--measure);
-  margin: 0 auto 1.15rem;
-  text-align: left;
-}
-
-a {
-  color: var(--color-link);
   text-decoration: underline;
-  text-underline-offset: 2px;
-  text-shadow: none;
-  transition: color 0.15s ease;
+  text-underline-offset: 3px;
 }
 
-a:hover, a:active {
-  color: var(--color-accent);
+/* ── Reading column ── */
+
+h1, h2, h3, h4 {
+  font-family: var(--font-ui);
+  color: var(--ink);
+  text-wrap: balance;
 }
 
-em, table, figcaption {
+h2, h3, p, ul, ol, blockquote,
+.readout, .year-picker, .chart-note {
   max-width: var(--measure);
   margin-left: auto;
   margin-right: auto;
-  text-align: left;
 }
 
-/* ── Hero ── */
+h2 {
+  font-size: 1.6rem;
+  font-weight: 700;
+  line-height: 1.2;
+  letter-spacing: -0.01em;
+  margin-top: 4rem;
+  margin-bottom: 1rem;
+}
+
+h3 {
+  font-size: 1.2rem;
+  font-weight: 650;
+  line-height: 1.3;
+  margin-top: 2.5rem;
+  margin-bottom: 0.6rem;
+}
+
+p, li {
+  font-family: var(--font-read);
+  font-size: 1.125rem;
+  line-height: 1.7;
+  color: var(--body);
+}
+
+p {
+  margin-top: 0;
+  margin-bottom: 1.2rem;
+}
+
+a {
+  color: var(--link);
+  text-decoration: underline;
+  text-decoration-thickness: 1px;
+  text-underline-offset: 3px;
+}
+
+a:hover {
+  text-decoration-thickness: 2px;
+}
+
+/* ── Opening ── */
 
 .hero {
-  display: flex;
-  flex-direction: column;
-  align-items: flex-start;
-  font-family: var(--font-display);
-  margin: 0.25rem auto 2.75rem;
-  text-wrap: balance;
-  text-align: left;
   max-width: var(--measure);
-  animation: fadeUp 0.55s ease-out;
+  margin: 0 auto 2rem;
 }
 
 .hero h1 {
-  margin: 0 0 1.1rem;
-  padding: 0;
-  font-size: clamp(2.1rem, 5.5vw, 3.4rem);
-  max-width: 14ch;
-  font-weight: 500;
-  line-height: 1.08;
-  letter-spacing: -0.01em;
-  text-transform: uppercase;
-  text-align: left;
-  color: var(--color-ink-hard);
-  background: none;
-  -webkit-text-fill-color: unset;
+  max-width: none;
+  margin: 0 0 1rem;
+  font-size: clamp(2.4rem, 6.5vw, 4.25rem);
+  font-weight: 800;
+  line-height: 1.02;
+  letter-spacing: -0.025em;
 }
 
-.hero h1 .amount {
-  color: #ffffff;
-  background: var(--color-accent);
-  box-shadow: none;
-  padding: 0 0.15em;
-}
-
-.hero h2 {
-  margin: 0;
-  max-width: 34em;
-  font-family: var(--font-body);
-  font-size: 1.18rem;
-  font-style: normal;
-  font-weight: 400;
+.hero p {
+  font-size: clamp(1.15rem, 2.2vw, 1.3rem);
   line-height: 1.6;
-  letter-spacing: normal;
-  text-transform: none;
-  text-align: left;
-  color: var(--color-body);
-  border: none;
-  padding: 0;
+  color: var(--body);
+  margin: 0;
 }
 
-.hero h2::after {
-  display: none;
+/* The bill ledger: the one bold element on the page */
+
+.ledger-wrap {
+  max-width: var(--measure);
+  margin: 0 auto 4.5rem;
 }
 
-/* ── Chart frames (MotherDuck stickers, centered) ── */
-
-.dashboard {
-  margin: 2rem auto;
-  padding: 0;
-  max-width: var(--measure-wide);
-  background: transparent;
-  border: none;
-  box-shadow: none;
-}
-
-.chart-container {
-  background: var(--color-surface);
-  border: 2px solid var(--color-ink-hard);
-  border-radius: var(--radius);
-  box-shadow: var(--shadow-sticker);
-  padding: 1.25rem 1rem 1rem;
-  min-height: 350px;
-  position: relative;
-  overflow: hidden;
-  transition: transform 0.2s ease, box-shadow 0.2s ease;
-}
-
-.chart-container:hover {
-  transform: translate(-2px, -2px);
-  box-shadow: 8px 8px 0 0 var(--color-ink-hard);
-}
-
-.chart-container.chart-primary {
-  min-height: 0;
+table.ledger {
   width: 100%;
   max-width: none;
-  margin: 0 auto 2.75rem;
-  animation: fadeUp 0.65s ease-out 0.08s both;
+  border-collapse: collapse;
+  font-family: var(--font-ui);
+  font-variant-numeric: tabular-nums;
+  border: 1.5px solid var(--ink);
 }
 
-.chart-container.chart-primary svg.custom-plot {
-  width: 100%;
-  max-width: 100%;
+table.ledger caption {
+  caption-side: top;
+  text-align: left;
+  font-size: 0.85rem;
+  font-weight: 600;
+  color: var(--paper);
+  background: var(--ink);
+  padding: 0.55rem 1rem;
 }
 
-.chart-container:not(:has(svg, figure))::after {
-  content: '';
-  position: absolute;
-  inset: 0;
-  background: linear-gradient(
-    90deg,
-    transparent 0%,
-    rgba(0, 0, 0, 0.04) 50%,
-    transparent 100%
-  );
-  background-size: 200% 100%;
-  animation: shimmer 1.6s ease-in-out infinite;
+table.ledger th,
+table.ledger td {
+  border: none;
+  padding: 0.8rem 1rem;
+  vertical-align: baseline;
+  font-size: 1rem;
+  color: var(--ink);
 }
 
-.chart-container:has(svg, figure) {
-  animation: fadeUp 0.5s ease-out;
+table.ledger th {
+  text-align: left;
+  font-weight: 400;
+}
+
+table.ledger td {
+  width: 1%;
+  text-align: right;
+  white-space: nowrap;
+}
+
+table.ledger tbody tr {
+  border-bottom: 1px solid var(--form-line);
+}
+
+table.ledger tbody td {
+  background: var(--form);
+}
+
+table.ledger tfoot th {
+  font-weight: 700;
+  padding-top: 1.1rem;
+  padding-bottom: 1.1rem;
+}
+
+table.ledger tfoot td {
+  padding-top: 1.1rem;
+  padding-bottom: 1.1rem;
+}
+
+.ledger-amount {
+  display: inline-block;
+  color: var(--overcharge);
+  font-size: clamp(1.5rem, 4.5vw, 2.25rem);
+  font-weight: 800;
+  letter-spacing: -0.01em;
+  line-height: 1;
+  padding-bottom: 0.3rem;
+  border-bottom: 4px double var(--overcharge);   /* accounting total */
+}
+
+.ledger-note {
+  margin: 0.7rem 0 0;
+  font-family: var(--font-ui);
+  font-size: 0.85rem;
+  line-height: 1.5;
+  color: var(--muted);
+}
+
+/* ── Charts ── */
+
+.chart {
+  border-top: 1.5px solid var(--ink);
+  padding-top: 1rem;
+  margin: 0 0 1rem;
+}
+
+.chart figure {
+  max-width: none;
+  margin: 0;
+}
+
+.chart figure > h2 {
+  max-width: none;
+  margin: 0 0 0.25rem;
+  font-size: 1.15rem;
+  font-weight: 700;
+  line-height: 1.3;
+  letter-spacing: 0;
+}
+
+.chart figure > h3 {
+  max-width: none;
+  margin: 0 0 0.75rem;
+  font-family: var(--font-ui);
+  font-size: 0.95rem;
+  font-weight: 400;
+  line-height: 1.45;
+  color: var(--muted);
+}
+
+svg.custom-plot {
+  font-family: var(--font-ui);
+  font-variant-numeric: tabular-nums;
+  color: var(--ink);
+}
+
+.chart [class*="-swatches"] {
+  font-family: var(--font-ui);
+  font-size: 0.85rem;
+  color: var(--body);
+  margin-bottom: 0.5rem;
 }
 
 .chart-note {
-  max-width: var(--measure);
-  margin: 0.85rem auto 2.25rem;
-  font-family: var(--font-body);
-  font-size: 0.95rem;
-  color: var(--color-body);
-  line-height: 1.55;
-  text-align: left;
+  font-family: var(--font-ui);
+  font-size: 0.85rem;
+  line-height: 1.5;
+  color: var(--muted);
+  margin-bottom: 1.5rem;
 }
 
-.chart-footnote {
-  max-width: var(--measure-wide);
-  margin-top: -1.75rem;
-  margin-bottom: 0.35rem;
-  font-family: var(--font-display);
-  font-size: 0.8rem;
-  color: var(--color-muted);
+.chart-annual + .chart-note {
+  max-width: none;
 }
 
-.chart-interact-hint {
-  max-width: var(--measure-wide);
-  margin-top: 0;
-  margin-bottom: 1.25rem;
-  font-family: var(--font-display);
-  font-size: 0.82rem;
-  color: var(--color-muted);
+/* Year picker: keyboard-reachable year selection */
+
+.year-picker {
+  max-width: none;
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0.35rem;
+  margin: 1.75rem 0 0.75rem;
+  padding: 0;
+  border: none;
+  font-family: var(--font-ui);
 }
 
-/* ── Story links: subtle marginalia, not viz stickers ── */
+.year-picker legend {
+  float: left;
+  margin-right: 0.5rem;
+  padding: 0;
+  font-size: 0.9rem;
+  font-weight: 600;
+  color: var(--ink);
+}
+
+.year-picker button {
+  font: inherit;
+  font-size: 0.85rem;
+  font-variant-numeric: tabular-nums;
+  color: var(--ink);
+  background: var(--form);
+  border: 1px solid var(--form-line);
+  border-radius: 3px;
+  padding: 0.35rem 0.6rem;
+  cursor: pointer;
+}
+
+.year-picker button:hover {
+  border-color: var(--ink);
+}
+
+.year-picker button[aria-pressed="true"] {
+  background: var(--ink);
+  border-color: var(--ink);
+  color: var(--paper);
+}
+
+.readout {
+  max-width: none;
+  margin: 0 0 1.75rem;
+  font-family: var(--font-ui);
+  font-size: 1.05rem;
+  color: var(--ink);
+}
+
+.readout strong {
+  color: var(--overcharge);
+  font-variant-numeric: tabular-nums;
+}
+
+/* Supplier and price charts side by side when there is room */
+
+.pair-wrap {
+  container-type: inline-size;
+}
+
+.chart-pair {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 3rem;
+  align-items: start;
+}
+
+.chart-pair > * {
+  min-width: 0;
+}
+
+@container (max-width: 819px) {
+  .chart-pair {
+    grid-template-columns: 1fr;
+    gap: 1.5rem;
+  }
+}
+
+.line-chart-mount {
+  cursor: pointer;
+}
+
+/* ── Related stories in the margin ── */
 
 blockquote {
-  max-width: var(--measure);
-  margin: 0.5rem auto 1rem;
-  padding: 0.1rem 0 0.1rem 0.7rem;
-  border: none;
-  border-left: 1px solid var(--color-hairline);
-  background: transparent;
-  box-shadow: none;
-  border-radius: 0;
-  color: var(--color-muted);
-  font-family: var(--font-display);
-  font-size: 0.78rem;
+  margin-top: 0.25rem;
+  margin-bottom: 1.25rem;
+  padding: 0 0 0 0.75rem;
+  border-left: 2px solid var(--form-line);
+  font-family: var(--font-ui);
   font-style: normal;
-  font-weight: 400;
-  line-height: 1.4;
-  text-align: left;
+  font-size: 0.875rem;
+  line-height: 1.45;
+  color: var(--muted);
 }
 
 blockquote p {
   max-width: none;
   margin: 0;
+  font-family: inherit;
   font-size: inherit;
   line-height: inherit;
   color: inherit;
 }
 
-blockquote a {
-  color: var(--color-body);
-  text-decoration: underline;
-  text-decoration-color: var(--color-hairline);
-  text-decoration-thickness: 1px;
-  text-underline-offset: 2px;
-}
-
-blockquote a:hover,
-blockquote a:active {
-  color: var(--color-link);
-  text-decoration-color: var(--color-link);
-}
-
-/* Desktop: pull related links into the right gutter without breaking prose */
 @media (min-width: 1120px) {
   blockquote {
     height: 0;
-    margin: 0 auto;
+    margin-top: 0;
+    margin-bottom: 0;
     padding: 0;
     border: none;
     overflow: visible;
@@ -390,135 +420,28 @@ blockquote a:active {
 
   blockquote > * {
     position: relative;
-    left: calc(100% + 1.35rem);
-    width: min(13.25rem, calc((var(--measure-wide) - var(--measure)) / 2 - 1.25rem));
-    margin: 0;
-    padding: 0 0 0 0.7rem;
-    border-left: 1px solid var(--color-hairline);
-    transform: translateY(-0.2rem);
+    left: calc(100% + 2rem);
+    width: min(14rem, calc((var(--measure-wide) - var(--measure)) / 2 - 2.5rem));
+    padding-left: 0.75rem;
+    border-left: 2px solid var(--form-line);
+    transform: translateY(-0.25rem);
   }
-}
-
-/* ── Observable Plot ── */
-
-svg.custom-plot {
-  color: var(--color-ink);
-  fill: var(--color-ink);
-  font-family: var(--font-display);
-  font-size: 1em;
-}
-
-svg.custom-plot g[aria-label='tip'] {
-  font-size: 0.85em;
-}
-
-svg.custom-plot g[aria-label='tip'] text {
-  fill: var(--color-ink-hard);
-}
-
-svg.custom-plot text {
-  fill: var(--color-ink);
-}
-
-/* Supplier chart: keep axis labels legible; don't clip wrapped names */
-.chart-container.chart-suppliers {
-  min-height: 0;
-  overflow: visible;
-}
-
-.chart-container.chart-suppliers svg.custom-plot {
-  font-size: 1.05em;
-  overflow: visible;
-}
-
-.chart-container.chart-suppliers svg.custom-plot [aria-label="y-axis"] text,
-.chart-container.chart-suppliers svg.custom-plot g[aria-label="y-axis tick"] text {
-  font-size: 13px;
-}
-
-/* ── Footer ── */
-
-#observablehq-footer {
-  margin-top: 4rem;
-  padding: 1.35rem 0 2rem;
-  border-top: 2px solid var(--color-ink);
-  color: var(--color-body);
-  font-family: var(--font-display);
-  font-size: 0.78rem;
-  letter-spacing: 0.04em;
-  text-align: left;
-  max-width: var(--measure);
-  margin-left: auto;
-  margin-right: auto;
-}
-
-#observablehq-footer a {
-  color: var(--color-ink);
-  text-decoration: none;
-}
-
-#observablehq-footer a:hover {
-  color: var(--color-accent);
 }
 
 /* ── Motion ── */
 
-@keyframes fadeUp {
-  from { opacity: 0; transform: translateY(10px); }
-  to { opacity: 1; transform: translateY(0); }
+@media (max-width: 480px) {
+  table.ledger th,
+  table.ledger td {
+    padding-left: 0.75rem;
+    padding-right: 0.75rem;
+    font-size: 0.95rem;
+  }
 }
 
-@keyframes slideDown {
-  from { opacity: 0; transform: translateY(-8px); }
-  to { opacity: 1; transform: translateY(0); }
-}
-
-@keyframes shimmer {
-  0% { background-position: 200% 0; }
-  100% { background-position: -200% 0; }
-}
-
-/* ── Responsive ── */
-
-@media (max-width: 768px) {
-  :root {
-    --measure-wide: 100%;
-  }
-
-  .grid-cols-2 {
-    grid-template-columns: 1fr !important;
-  }
-
-  .hero h1 {
-    max-width: 100%;
-  }
-
-  .announce {
-    width: 100%;
-    margin-left: auto;
-    margin-right: auto;
-  }
-
-  #observablehq-header {
-    width: 100%;
-    margin-left: 0;
-    margin-right: 0;
-  }
-
-  .chart-container {
-    box-shadow: var(--shadow-sticker-sm);
-  }
-
-  .chart-container:hover {
-    transform: none;
-    box-shadow: var(--shadow-sticker-sm);
-  }
-
-  .chart-container.chart-primary {
-    min-height: 380px;
-  }
-
-  .dashboard .grid {
-    gap: 1.25rem !important;
+@media (prefers-reduced-motion: reduce) {
+  *, *::before, *::after {
+    animation: none !important;
+    transition: none !important;
   }
 }

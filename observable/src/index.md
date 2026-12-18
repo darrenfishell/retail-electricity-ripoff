@@ -5,28 +5,41 @@ style: "./styles/style.css"
 ```js
 const json_content = await FileAttachment(`data/cost_comparison.json`).json();
 const cost_db = await DuckDBClient.of({cost_db: json_content});
+
 const year_summary = Array.from(await cost_db.sql`
-    SELECT 
-        year::INTEGER as year, 
+    SELECT
+        year::INTEGER AS year,
         SUM(res_cost_variance) AS variance
     FROM cost_db
     GROUP BY year
     ORDER BY year
-`);
-const premium_total_result = Array.from(await cost_db.sql`
-    SELECT 
+`).map((d) => ({year: Number(d.year), variance: Number(d.variance)}));
+
+const totals = Array.from(await cost_db.sql`
+    SELECT
         SUM(res_cost_variance) AS total_variance,
+        SUM(revenue) AS billed,
+        SUM(revenue - res_cost_variance) AS at_standard_offer,
         MIN(year) AS min_year,
         MAX(year) AS max_year
     FROM cost_db
-`);
-const total_variance = premium_total_result[0]?.total_variance;
-const formatted_total = "$" + (total_variance / 1_000_000).toFixed(0) + "M";
-const year_range = premium_total_result[0]?.min_year + " - " + premium_total_result[0]?.max_year
-const max_year = premium_total_result[0]?.max_year
-const years = year_summary.map((d) => Number(d.year));
+`)[0];
 
-// Shared year focus: hover previews, click pins
+const total_variance = Number(totals.total_variance);
+const min_year = Number(totals.min_year);
+const max_year = Number(totals.max_year);
+const years = year_summary.map((d) => d.year);
+const year_range = `${min_year}–${max_year}`;
+
+const fmtUSD = new Intl.NumberFormat("en-US", {style: "currency", currency: "USD", maximumFractionDigits: 0});
+const fmtM = (v, digits = 1) => `${v < 0 ? "−" : ""}$${(Math.abs(v) / 1e6).toFixed(digits)}M`;
+const formatted_total = `$${Math.round(total_variance / 1e6)} million`;
+
+// First year of the unbroken run of overcharges that continues to today
+const lastSavingsYear = Math.max(min_year - 1, ...year_summary.filter((d) => d.variance < 0).map((d) => d.year));
+const streak_start = lastSavingsYear + 1;
+
+// Shared year focus: hover or keyboard focus previews, click pins
 const pinnedYear = Mutable(null);
 const hoverYear = Mutable(null);
 const setHoverYear = (year) => {
@@ -37,10 +50,29 @@ const pinYear = (year) => {
   const next = year == null ? null : Number(year);
   pinnedYear.value = pinnedYear.value === next ? null : next;
 };
+
+// Year picker is built once so keyboard focus survives reactive updates
+const yearButtons = [null, ...years].map((year) => {
+  const button = document.createElement("button");
+  button.type = "button";
+  button.textContent = year == null ? "All years" : String(year);
+  button.dataset.year = year ?? "";
+  button.addEventListener("click", () => (year == null ? (pinnedYear.value = null) : pinYear(year)));
+  button.addEventListener("pointerenter", () => setHoverYear(year));
+  button.addEventListener("pointerleave", () => setHoverYear(null));
+  button.addEventListener("focus", () => setHoverYear(year));
+  button.addEventListener("blur", () => setHoverYear(null));
+  return button;
+});
+const yearPicker = document.createElement("fieldset");
+yearPicker.className = "year-picker";
+const legend = document.createElement("legend");
+legend.textContent = "Show a year";
+yearPicker.append(legend, ...yearButtons);
+
 // Stable mount so line-chart hover/click survive reactive redraws
 const lineChartMount = document.createElement("div");
 lineChartMount.className = "line-chart-mount";
-lineChartMount.style.cursor = "pointer";
 
 function yearFromLinePointer(event) {
   const root = lineChartMount.firstElementChild;
@@ -48,192 +80,188 @@ function yearFromLinePointer(event) {
   const xScale = root.scale("x");
   const svg = root.tagName === "FIGURE" ? root.querySelector("svg") : root;
   const ctm = svg?.getScreenCTM?.();
-  if (!xScale || !ctm) return null;
+  if (!xScale?.invert || !ctm) return null;
   const point = svg.createSVGPoint();
   point.x = event.clientX;
   point.y = event.clientY;
-  const local = point.matrixTransform(ctm.inverse());
-  let raw = null;
-  if (typeof xScale.invert === "function") {
-    raw = xScale.invert(local.x);
-  } else if (typeof xScale.apply === "function") {
-    let best = null;
-    let bestDist = Infinity;
-    for (const year of years) {
-      const x = xScale.apply(year);
-      if (x == null || !Number.isFinite(x)) continue;
-      const dist = Math.abs(local.x - x);
-      if (dist < bestDist) {
-        bestDist = dist;
-        best = year;
-      }
-    }
-    return best == null ? null : Number(best);
-  }
-  if (raw == null || !Number.isFinite(Number(raw))) return null;
-  let nearest = null;
-  let nearestDist = Infinity;
-  for (const year of years) {
-    const dist = Math.abs(Number(year) - Number(raw));
-    if (dist < nearestDist) {
-      nearestDist = dist;
-      nearest = Number(year);
-    }
-  }
-  return nearestDist <= 0.6 ? nearest : null;
+  const raw = Number(xScale.invert(point.matrixTransform(ctm.inverse()).x));
+  if (!Number.isFinite(raw)) return null;
+  const nearest = Math.round(raw);
+  return years.includes(nearest) && Math.abs(nearest - raw) <= 0.6 ? nearest : null;
 }
 
-lineChartMount.addEventListener("pointermove", (event) => {
-  setHoverYear(yearFromLinePointer(event));
-});
+lineChartMount.addEventListener("pointermove", (event) => setHoverYear(yearFromLinePointer(event)));
 lineChartMount.addEventListener("pointerleave", () => setHoverYear(null));
 lineChartMount.addEventListener("click", (event) => {
   const year = yearFromLinePointer(event);
   if (year != null) pinYear(year);
 });
+
+// Shared palette
+const C = {
+  ink: "#1b2430",
+  muted: "#5f6b78",
+  rule: "#e3e8ec",
+  standard: "#5b7083",
+  overcharge: "#d7261e",
+  faded: "#e6d3d2",
+  fadedStandard: "#d3dae0"
+};
 ```
 
 ```js
-// Compact the solid header after the first scroll
-const header = document.querySelector("#observablehq-header");
-const onScroll = () => {
-  header?.classList.toggle("is-compact", window.scrollY > 16);
-};
-onScroll();
-window.addEventListener("scroll", onScroll, {passive: true});
-invalidation.then(() => window.removeEventListener("scroll", onScroll));
+// The ledger's total counts up once on load: the page's single motion moment
+const ledgerAmount = document.createElement("span");
+ledgerAmount.className = "ledger-amount";
+ledgerAmount.textContent = fmtUSD.format(total_variance);
+{
+  const reduce = window.matchMedia("(prefers-reduced-motion: reduce)").matches;
+  if (!reduce) {
+    const duration = 1400;
+    let frame;
+    let start;
+    const tick = (now) => {
+      start ??= now;
+      const t = Math.min(1, (now - start) / duration);
+      const eased = 1 - Math.pow(1 - t, 3);
+      ledgerAmount.textContent = fmtUSD.format(total_variance * eased);
+      if (t < 1) frame = requestAnimationFrame(tick);
+    };
+    frame = requestAnimationFrame(tick);
+    invalidation.then(() => cancelAnimationFrame(frame));
+  }
+}
 ```
-
-<div class="announce">Data through ${max_year} · Cumulative premium ${formatted_total}</div>
 
 <div class="hero">
 
-# Maine's <span class="amount">${formatted_total}</span> retail electricity ripoff
+# Maine’s retail electricity ripoff
 
-## Each year since 2013, Maine customers have paid more than they needed to for electricity. If customers had taken the standard offer instead of buying service from retail suppliers, who sometimes sell door-to-door, they would have saved ${formatted_total} from ${year_range}.
+Every year since ${streak_start}, Mainers who bought electricity from retail suppliers, some of whom sell door to door, paid more than they would have on the state’s standard offer. From ${min_year} to ${max_year}, the extra came to ${formatted_total}.
 
+</div>
+
+<div class="ledger-wrap">
+  <table class="ledger">
+    <caption>Residential electricity supply from retail suppliers, ${year_range}</caption>
+    <tbody>
+      <tr><th scope="row">Billed by retail suppliers</th><td>${fmtUSD.format(totals.billed)}</td></tr>
+      <tr><th scope="row">Same power at the standard offer</th><td>${fmtUSD.format(totals.at_standard_offer)}</td></tr>
+    </tbody>
+    <tfoot>
+      <tr><th scope="row">Paid above the standard offer</th><td>${ledgerAmount}</td></tr>
+    </tfoot>
+  </table>
+  <p class="ledger-note">The standard offer is the default supply price that state regulators set each year. Customers get it unless they sign up with a retail supplier.</p>
 </div>
 
 ```js
 const focusYear = hoverYear ?? pinnedYear;
 const yearScopeLabel = focusYear == null ? year_range : String(focusYear);
-const yearFilterPinned = pinnedYear != null;
 ```
 
 ```js
-// Top chart depends on pinnedYear only (not hover) so pointer handlers stay alive
-const chartWidth = Math.max(720, width);
-const chartHeight = 480;
-const barScopeLabel = pinnedYear == null ? year_range : String(pinnedYear);
+// Keep the picker's pressed state in step with the pinned year
+for (const button of yearButtons) {
+  const year = button.dataset.year === "" ? null : Number(button.dataset.year);
+  button.setAttribute("aria-pressed", String(year === pinnedYear));
+}
+```
+
+```js
+// Annual chart depends on pinnedYear only (not hover) so pointer handlers stay alive
+const narrow = width < 640;
+const barMargins = {top: 28, right: 8, bottom: 32, left: 48};
+const bandwidth = (width - barMargins.left - barMargins.right) / years.length;
+const peak = year_summary.reduce((a, b) => (b.variance > a.variance ? b : a));
+const isFocus = (d) => pinnedYear == null || d.year === pinnedYear;
 
 const barChart = Plot.plot({
-  title: `Retail supplier charges above the standard offer`,
-  width: chartWidth,
-  height: chartHeight,
-  marginTop: 70,
-  marginLeft: 54,
-  marginRight: 24,
-  marginBottom: 36,
+  title: "Paid above the standard offer, by year",
+  subtitle: `All retail suppliers, residential customers. Bars below zero are years when customers came out ahead.`,
+  width,
+  height: narrow ? 320 : 440,
+  marginTop: barMargins.top,
+  marginRight: barMargins.right,
+  marginBottom: barMargins.bottom,
+  marginLeft: barMargins.left,
   className: "custom-plot",
-  style: {
-    background: "transparent",
-    color: "#1a1a1a",
-    fontFamily: '"IBM Plex Mono", ui-monospace, monospace',
-    cursor: "pointer"
-  },
-  x: {
-    label: null,
-    tickFormat: (d) => `${d}`
-  },
-  y: {
-    grid: true,
-    label: null
-  },
+  style: {background: "transparent", fontSize: "13px", cursor: "pointer"},
+  x: {label: null, padding: 0.18, tickFormat: (d) => (narrow ? (d % 2 === 0 ? `’${String(d).slice(2)}` : "") : String(d))},
+  y: {label: null, grid: true, tickFormat: (d) => (d === 0 ? "$0" : `$${d / 1e6}M`)},
   marks: [
+    Plot.gridY({stroke: C.rule, strokeOpacity: 1}),
+    Plot.axisY({label: null, tickSize: 0, tickPadding: 6, tickFormat: (d) => (d === 0 ? "$0" : `$${d / 1e6}M`)}),
+    Plot.axisX({label: null, tickSize: 0, tickPadding: 8, tickFormat: (d) => (narrow ? (d % 2 === 0 ? `’${String(d).slice(2)}` : "") : String(d))}),
     Plot.rectY(year_summary, {
       x: "year",
       y: "variance",
-      fill: (d) => {
-        const base = d.variance < 0 ? "#1a1a1a" : "#eb0000";
-        if (pinnedYear == null) return base;
-        return Number(d.year) === Number(pinnedYear) ? base : "#d8d8d8";
-      },
-      stroke: (d) =>
-        pinnedYear != null && Number(d.year) === Number(pinnedYear) ? "#000000" : "none",
-      strokeWidth: 1.5,
-      title: (d) => `${d.year}: $${(d.variance / 1_000_000).toFixed(1)}M`
-    }),
-    Plot.text(year_summary, {
-      x: "year",
-      y: "variance",
-      text: (d) => "$" + (d.variance / 1_000_000).toFixed(1) + "M",
-      dy: -6,
       fill: (d) =>
-        pinnedYear == null || Number(d.year) === Number(pinnedYear) ? "#1a1a1a" : "#b0b0b0"
+        d.variance < 0
+          ? (isFocus(d) ? C.standard : C.fadedStandard)
+          : (isFocus(d) ? C.overcharge : C.faded),
+      title: (d) => `${d.year}: ${fmtM(d.variance)} ${d.variance < 0 ? "below" : "above"} the standard offer`
     }),
-    Plot.text(["↑ Cost over standard offer"], {
-      frameAnchor: "top-right",
-      dx: -4,
-      dy: -2,
-      fill: "#1a1a1a",
-      fontSize: 12,
-      textAnchor: "end"
-    }),
-    Plot.axisY({
-      label: null,
-      tickFormat: (d) => "$" + (d / 1_000_000).toFixed(0) + "M"
-    }),
-    Plot.axisX({
-      tickFormat: (d) => d.toString(),
-      label: null
-    }),
-    Plot.tip(
-      [`Electricity Maine makes up 81 percent of the market in this year, by kWh sales.`],
-      {
-        x: 2015,
-        y: 37_000_000,
-        dy: -10,
-        anchor: "bottom",
-        fill: "#ffffff",
-        stroke: "#000000"
-      }
-    )
+    Plot.ruleY([0], {stroke: C.ink}),
+    narrow
+      ? null
+      : Plot.text(year_summary.filter((d) => d.variance >= 0), {
+          x: "year",
+          y: "variance",
+          text: (d) => fmtM(d.variance),
+          dy: -8,
+          fontSize: 12,
+          fill: (d) => (isFocus(d) ? C.ink : "#a7b0b8")
+        }),
+    narrow
+      ? null
+      : Plot.text(year_summary.filter((d) => d.variance < 0), {
+          x: "year",
+          y: 0,
+          text: (d) => fmtM(d.variance),
+          dy: -8,
+          fontSize: 12,
+          fill: (d) => (isFocus(d) ? C.standard : "#a7b0b8")
+        }),
+    narrow
+      ? null
+      : Plot.text([peak], {
+          x: "year",
+          y: "variance",
+          text: () => "Electricity Maine sold 81% of retail kWh this year",
+          dx: bandwidth * 0.41 + 10,
+          dy: -2,
+          textAnchor: "start",
+          lineAnchor: "top",
+          lineWidth: 14,
+          fontSize: 13,
+          fill: C.ink
+        })
   ]
 });
 
-const yearPlotRoot = barChart;
-const yearPlotSvg =
-  yearPlotRoot.tagName === "FIGURE"
-    ? yearPlotRoot.querySelector("svg")
-    : yearPlotRoot;
+const yearPlotSvg = barChart.tagName === "FIGURE" ? barChart.querySelector("svg") : barChart;
 
 function yearFromPointer(event) {
-  const xScale = yearPlotRoot.scale?.("x");
-  const svg = yearPlotSvg;
-  if (!xScale?.apply || !svg) return null;
-  const ctm = svg.getScreenCTM?.();
-  if (!ctm) return null;
-  const point = svg.createSVGPoint();
+  const xScale = barChart.scale?.("x");
+  const ctm = yearPlotSvg?.getScreenCTM?.();
+  if (!xScale?.apply || !ctm) return null;
+  const point = yearPlotSvg.createSVGPoint();
   point.x = event.clientX;
   point.y = event.clientY;
-  const local = point.matrixTransform(ctm.inverse());
-  const domain = xScale.domain ?? years;
-  const bandwidth = Number(xScale.bandwidth) || 0;
+  const localX = point.matrixTransform(ctm.inverse()).x;
+  const step = xScale.step ?? xScale.bandwidth ?? 0;
   let best = null;
   let bestDist = Infinity;
-  for (const year of domain) {
-    const start = xScale.apply(year);
-    if (start == null || !Number.isFinite(start)) continue;
-    const mid = start + bandwidth / 2;
-    const dist = Math.abs(local.x - mid);
+  for (const year of years) {
+    const mid = xScale.apply(year) + (xScale.bandwidth ?? 0) / 2;
+    const dist = Math.abs(localX - mid);
     if (dist < bestDist) {
       bestDist = dist;
       best = year;
     }
   }
-  if (best == null) return null;
-  if (bandwidth && bestDist > bandwidth) return null;
-  return Number(best);
+  return step && bestDist > step / 2 ? null : best;
 }
 
 const onYearMove = (event) => setHoverYear(yearFromPointer(event));
@@ -242,55 +270,70 @@ const onYearClick = (event) => {
   const year = yearFromPointer(event);
   if (year != null) pinYear(year);
 };
-yearPlotRoot.style.cursor = "pointer";
-yearPlotRoot.addEventListener("pointermove", onYearMove);
-yearPlotRoot.addEventListener("pointerleave", onYearLeave);
-yearPlotRoot.addEventListener("click", onYearClick);
+yearPlotSvg.addEventListener("pointermove", onYearMove);
+yearPlotSvg.addEventListener("pointerleave", onYearLeave);
+yearPlotSvg.addEventListener("click", onYearClick);
 invalidation.then(() => {
-  yearPlotRoot.removeEventListener("pointermove", onYearMove);
-  yearPlotRoot.removeEventListener("pointerleave", onYearLeave);
-  yearPlotRoot.removeEventListener("click", onYearClick);
+  yearPlotSvg.removeEventListener("pointermove", onYearMove);
+  yearPlotSvg.removeEventListener("pointerleave", onYearLeave);
+  yearPlotSvg.removeEventListener("click", onYearClick);
 });
 ```
 
-<div class="chart-container chart-primary">${barChart}</div>
-<p class="chart-note chart-footnote">Note: Comparing aggregate sales/kwh to a weighted standard offer · ${barScopeLabel}</p>
-<p class="chart-note chart-interact-hint">Hover a year on the top chart or price trends to preview · click to pin · click again to clear</p>
+<div class="chart chart-annual">${barChart}</div>
+<p class="chart-note">How this is calculated: each supplier’s average residential price (revenue divided by kWh sold) is compared with that year’s standard offer, weighted by monthly residential demand.${width < 640 ? " In 2015, Electricity Maine sold 81% of retail kWh." : ""}</p>
+
+<div>${yearPicker}</div>
+
+```js
+const focusRow = focusYear == null ? null : year_summary.find((d) => d.year === focusYear);
+const readout = focusRow == null
+  ? html`Showing all years, ${year_range}. Choose a year or point at a bar to see who charged the most that year.`
+  : focusRow.variance < 0
+    ? html`In ${focusYear}, retail supplier customers paid <strong>${fmtM(-focusRow.variance)}</strong> less than the standard offer.`
+    : html`In ${focusYear}, retail supplier customers paid <strong>${fmtM(focusRow.variance)}</strong> more than the standard offer.`;
+```
+
+<p class="readout" aria-live="polite">${readout}</p>
+
+```js
+// Two-up layout matches the .chart-pair container query at 820px
+const pairWidth = width >= 820 ? Math.floor((width - 48) / 2) : width;
+const pairHeight = 420;
+```
 
 ```js
 // Top 10 suppliers: full range, or a single focused year
 const utility_summary = Array.from(
   await (focusYear == null
     ? cost_db.sql`
-        SELECT
-          utility_name AS name,
-          SUM(res_cost_variance) AS cost_variance,
-          SUM(sales_kwh) as sales_kwh
+        SELECT utility_name AS name, SUM(res_cost_variance) AS cost_variance
         FROM cost_db
         GROUP BY utility_name
         ORDER BY ABS(SUM(res_cost_variance)) DESC
         LIMIT 10
       `
     : cost_db.sql`
-        SELECT
-          utility_name AS name,
-          SUM(res_cost_variance) AS cost_variance,
-          SUM(sales_kwh) as sales_kwh
+        SELECT utility_name AS name, SUM(res_cost_variance) AS cost_variance
         FROM cost_db
         WHERE year = ${focusYear}
         GROUP BY utility_name
         ORDER BY ABS(SUM(res_cost_variance)) DESC
         LIMIT 10
       `)
-);
+).map((d) => ({name: d.name, cost_variance: Number(d.cost_variance)}));
 
-// Wrap supplier names to a fixed character width so left labels aren't clipped
-const utilityLabelChars = 18;
-function wrapUtilityLabel(text, maxChars = utilityLabelChars) {
-  const words = String(text).replace(/,/g, "").split(/\s+/).filter(Boolean);
+// Drop corporate suffixes, then wrap so names fit the left margin
+function shortName(name) {
+  return String(name)
+    .replace(/,?\s+(Holdings,?\s+)?(LLC|Inc\.?|Inc)$/i, "")
+    .replace(/,?\s+Holdings$/i, "")
+    .trim();
+}
+function wrapLabel(text, maxChars = 20) {
   const lines = [];
   let current = "";
-  for (const word of words) {
+  for (const word of shortName(text).split(/\s+/)) {
     const next = current ? `${current} ${word}` : word;
     if (next.length > maxChars && current) {
       lines.push(current);
@@ -303,69 +346,48 @@ function wrapUtilityLabel(text, maxChars = utilityLabelChars) {
   return lines.join("\n");
 }
 
-const utilityPlotWidth = Math.max(480, Math.floor(width / 2) - 24);
-const utilityLabelWidth = Math.ceil(utilityLabelChars * 8.6) + 28;
-const utilityChartHeight = 420;
-const utilitySubtitle = yearFilterPinned
-  ? `Top 10 suppliers · single year filter · ${yearScopeLabel}`
-  : `Top 10 suppliers · ${yearScopeLabel}`;
-
 const utilityChart = Plot.plot({
-    title: 'Charges to customers above the standard offer',
-    subtitle: utilitySubtitle,
-    className: 'custom-plot',
-    width: utilityPlotWidth,
-    height: utilityChartHeight,
-    marginLeft: utilityLabelWidth,
-    marginRight: 64,
-    marginTop: 60,
-    marginBottom: 40,
-    style: {
-        background: "transparent",
-        color: "#1a1a1a",
-        fontFamily: '"IBM Plex Mono", ui-monospace, monospace',
-        fontSize: "14px"
-    },
-    marks: [
-        Plot.barX(utility_summary, {
-            x: "cost_variance",
-            y: "name",
-            fill: (d) => (d.cost_variance < 0 ? "#1a1a1a" : "#eb0000"),
-            tip: true
-        }),
-        Plot.axisY({
-            label: null,
-            tickSize: 0,
-            tickPadding: 10,
-            tickFormat: (d) => wrapUtilityLabel(d)
-        }),
-        Plot.axisX({
-            tickFormat: d => "$" + (d / 1_000_000).toFixed(0) + "M",
-            label: null
-        }),
-        Plot.text(utility_summary, {
-            x: "cost_variance",
-            y: "name",
-            text: d => "$" + (d.cost_variance / 1_000_000).toFixed(1) + "M",
-            dx: 8,
-            textAnchor: "start",
-            fill: "#1a1a1a",
-            fontSize: 13
-        })
-    ],
-    x: {
-        label: null,
-        tickFormat: d => "$" + (d / 1_000_000).toFixed(0) + "M"
-    },
-    y: {
-        domain: utility_summary.map((d) => d.name)
-    }
+  title: "Who charged the most",
+  subtitle: `Top 10 suppliers by amount paid above the standard offer, ${yearScopeLabel}`,
+  className: "custom-plot",
+  width: pairWidth,
+  height: pairHeight,
+  marginLeft: 150,
+  marginRight: 64,
+  marginTop: 8,
+  marginBottom: 32,
+  style: {background: "transparent", fontSize: "13px"},
+  x: {label: null, tickFormat: (d) => (d === 0 ? "$0" : `$${d / 1e6}M`)},
+  y: {label: null, domain: utility_summary.map((d) => d.name)},
+  marks: [
+    Plot.gridX({stroke: C.rule, strokeOpacity: 1, ticks: pairWidth < 480 ? 2 : 4}),
+    Plot.axisX({label: null, ticks: pairWidth < 480 ? 2 : 4, tickSize: 0, tickFormat: (d) => (d === 0 ? "$0" : `$${d / 1e6}M`)}),
+    Plot.axisY({label: null, tickSize: 0, tickPadding: 10, tickFormat: (d) => wrapLabel(d)}),
+    Plot.barX(utility_summary, {
+      x: "cost_variance",
+      y: "name",
+      fill: (d) => (d.cost_variance < 0 ? C.standard : C.overcharge),
+      channels: {Supplier: (d) => shortName(d.name), "Above standard offer": (d) => fmtM(d.cost_variance)},
+      tip: {format: {x: false, y: false, fill: false}}
+    }),
+    Plot.ruleX([0], {stroke: C.ink}),
+    Plot.text(utility_summary, {
+      x: "cost_variance",
+      y: "name",
+      text: (d) => fmtM(d.cost_variance),
+      dx: 6,
+      textAnchor: "start",
+      fill: C.ink,
+      fontSize: 12
+    })
+  ]
 });
 
-const utility = view(utilityChart)
+const utility = Generators.input(utilityChart);
 ```
 
 ```js
+const supplierName = utility?.name ?? null;
 const price_trends = Array.from(await cost_db.sql`
     SELECT * FROM
         (SELECT
@@ -373,119 +395,86 @@ const price_trends = Array.from(await cost_db.sql`
             AVG(kwh_rate) AS avg_price,
             'Retail supplier' AS category
         FROM cost_db
-        WHERE utility_name = ${utility?.name}
-            OR ${utility?.name ?? 'all'} = 'all'
+        WHERE utility_name = ${supplierName} OR ${supplierName ?? "all"} = 'all'
         GROUP BY year
         UNION ALL
-        SELECT 
+        SELECT
             year::INTEGER AS year,
             AVG(weighted_standard_offer) AS avg_price,
             'Standard offer' AS category
         FROM cost_db
         GROUP BY year
     ) ORDER BY year
-`);
+`).map((d) => ({year: Number(d.year), avg_price: Number(d.avg_price), category: d.category}));
 
-const focusTrend = focusYear == null
-  ? []
-  : price_trends.filter((d) => Number(d.year) === Number(focusYear));
-
-const lineSubtitle = [
-  `Annual average for ${utility?.name ?? "all suppliers"}`,
-  yearScopeLabel
-].join(" · ");
+const focusTrend = focusYear == null ? [] : price_trends.filter((d) => d.year === focusYear);
+const fade = focusYear == null ? 1 : 0.35;
 
 const lineChart = Plot.plot({
-    title: `Electricity Price Trends: Standard Offer vs. Retail Rates`,
-    subtitle: lineSubtitle,
-    className: "custom-plot",
-    width: Math.max(480, Math.floor(width / 2) - 24),
-    height: utilityChartHeight,
-    marginTop: 60,
-    marginBottom: 40,
-    style: {
-        background: "transparent",
-        color: "#1a1a1a",
-        fontFamily: '"IBM Plex Mono", ui-monospace, monospace'
-    },
-    color: {
-        legend: true,
-        domain: ['Standard offer', 'Retail supplier'],
-        range: ['#1a1a1a', '#eb0000']
-    },
-    x: {label: "Year"},
-    y: {
-        label: "Price ($/kWh)",
-        zero: true
-    },
-    marks: [
-        Plot.ruleY([0]),
-        Plot.axisX({
-            tickFormat: d => d.toString()
-        }),
-        Plot.line(price_trends, {
-            x: "year",
-            y: "avg_price",
-            stroke: 'category',
-            strokeWidth: 2.5,
-            strokeOpacity: focusYear == null ? 1 : 0.35,
-            tip: true,
-            title: d => `Year: ${d.year}\n${d.category}: $${d.avg_price.toFixed(3)}/kWh`
-        }),
-        Plot.dot(price_trends, {
-            x: "year",
-            y: "avg_price",
-            fill: 'category',
-            r: 3,
-            fillOpacity: focusYear == null ? 1 : 0.35
-        }),
-        Plot.ruleX(focusYear == null ? [] : [focusYear], {
-            stroke: "#eb0000",
-            strokeWidth: 2,
-            strokeOpacity: 0.85
-        }),
-        Plot.dot(focusTrend, {
-            x: "year",
-            y: "avg_price",
-            fill: "category",
-            r: 6,
-            stroke: "#000000",
-            strokeWidth: 1.25
-        }),
-        Plot.text(price_trends, Plot.selectLast({
-                x: "year",
-                y: "avg_price",
-                z: 'category',
-                text: (d) => '$' + (d.avg_price).toFixed(2) + '/kwh',
-                fill: "#1a1a1a",
-                frameAnchor: "right",
-                dx: -5
-            }
-        ))
-    ]
+  title: "Retail supplier prices vs. the standard offer",
+  subtitle: `Average price per kWh for ${supplierName ? shortName(supplierName) : "all retail suppliers"}. Point at a supplier to compare it.`,
+  className: "custom-plot",
+  width: pairWidth,
+  height: pairHeight - 28,
+  marginLeft: 48,
+  marginRight: 78,
+  marginTop: 16,
+  marginBottom: 32,
+  style: {background: "transparent", fontSize: "13px"},
+  color: {legend: true, domain: ["Standard offer", "Retail supplier"], range: [C.standard, C.overcharge]},
+  x: {label: null, tickFormat: (d) => String(d), ticks: pairWidth < 480 ? 4 : 7},
+  y: {label: null, zero: true, tickFormat: (d) => `$${d.toFixed(2)}`},
+  marks: [
+    Plot.gridY({stroke: C.rule, strokeOpacity: 1}),
+    Plot.ruleY([0], {stroke: C.ink}),
+    Plot.axisY({label: null, tickSize: 0, tickPadding: 6, tickFormat: (d) => `$${d.toFixed(2)}`}),
+    Plot.axisX({label: null, tickSize: 0, tickPadding: 8, tickFormat: (d) => String(d), ticks: pairWidth < 480 ? 4 : 7}),
+    Plot.ruleX(focusYear == null ? [] : [focusYear], {stroke: C.ink, strokeWidth: 1, strokeDasharray: "3,3"}),
+    Plot.line(price_trends, {x: "year", y: "avg_price", stroke: "category", strokeWidth: 2.5, strokeOpacity: fade}),
+    Plot.dot(price_trends, {
+      x: "year",
+      y: "avg_price",
+      fill: "category",
+      r: 3,
+      fillOpacity: fade,
+      title: (d) => `${d.year}\n${d.category}: $${d.avg_price.toFixed(3)}/kWh`
+    }),
+    Plot.dot(focusTrend, {x: "year", y: "avg_price", fill: "category", r: 5.5, stroke: "#ffffff", strokeWidth: 1.5}),
+    Plot.text(price_trends, Plot.selectLast({
+      x: "year",
+      y: "avg_price",
+      z: "category",
+      text: (d) => `$${d.avg_price.toFixed(2)}/kWh`,
+      fill: "category",
+      textAnchor: "start",
+      dx: 8,
+      fontSize: 12,
+      fontWeight: 600
+    }))
+  ]
 });
 
 lineChartMount.replaceChildren(lineChart);
 ```
 
-<div class="dashboard">
-<div class="grid grid-cols-2" style="gap: 1.75rem; align-items: start;">
-  <div class="chart-container chart-suppliers">${utilityChart}</div>
-  <div class="chart-container chart-line">${lineChartMount}</div>
-</div>
+<div class="pair-wrap">
+  <div class="chart-pair">
+    <div class="chart chart-suppliers">${utilityChart}</div>
+    <div class="chart chart-line">${lineChartMount}</div>
+  </div>
 </div>
 
-<p class="chart-note">Some suppliers, such as Clearview Electric, offered electricity supplied by renewable sources, at a premium cost. In most cases, retail suppliers acquire power from sources that match the regional mix of power generation.</p>
+<p class="chart-note">Some suppliers, such as Clearview Electric, sold electricity from renewable sources at a premium. In most cases, retail suppliers buy power from sources that match the regional mix of generation.</p>
 
 ## About the data
 
-This project sources data from the U.S. Energy Information Administration and the Maine Public Utilities Commission. For details on the data pipeline and transformations, refer to the project [Github repository](https://github.com/darrenfishell/retail-electricity-ripoff).
+This project sources data from the U.S. Energy Information Administration and the Maine Public Utilities Commission. For details on the data pipeline and transformations, see the project’s [GitHub repository](https://github.com/darrenfishell/retail-electricity-ripoff).
 
 This pipeline is a dramatic improvement over the Tableau Prep and manual data wrangling used for some of the very first analyses. Rebuilding this with more flexible code-first tools has long been on my list. As was rebuilding the core visualizations with Observable Plot instead of Tableau.
 
 ## Reporting background
 
-The analysis provides context for a series of reporting I conducted for the Bangor Daily News and the Maine Monitor, both which provided some important additional context for the data. Regulators have called attention to bad practices in the industry for many years, as has the state's public advocate, but the general trend continues of the retail market costing customers more.
+The analysis provides context for a series of reporting I conducted for the Bangor Daily News and the Maine Monitor, both of which provided some important additional context for the data. Regulators have called attention to bad practices in the industry for many years, as has the state's public advocate, but the general trend continues of the retail market costing customers more.
 
 The last time I reported on the subject for any outlet was 2020, for The Maine Monitor, when the forgone savings totaled $132 million. As of this writing (2026), it now totals ${formatted_total}.
 
@@ -499,7 +488,7 @@ Historically, the industry contends the analysis is not an apples-to-apples comp
 
 However, each retail supplier is required to provide a disclosure statement of this power mix for the plans they provide and this, most often, matches exactly the mix in the standard offer, for the largest suppliers. Tim Schneider, the state's public advocate in 2016, said "The innovation that we’ve seen has been around customer acquisition, and not in the products that they’re offering."
 
-For years, the biggest retail supplier in state was quiet about this reporting and follow-up analysis by the Maine Public Utilities Commission that used the same methodology to make this comparison.
+For years, the biggest retail supplier in the state was quiet about this reporting and follow-up analysis by the Maine Public Utilities Commission that used the same methodology to make this comparison.
 
 > BDN: [State confirms home power customers spent $77M they didn't need to](https://www.bangordailynews.com/2018/02/21/mainefocus/state-confirms-home-power-customers-spent-77m-they-didnt-need-to/)
 
@@ -517,7 +506,7 @@ In 2016, Clavet and his partner Kevin Dean agreed to sell Electricity Maine to t
 
 While Clavet waffled on the price comparison during his 2019 deposition, I'd agree with the characterization that Electricity Maine charged and that Maine customers paid "a pretty strong price." 
 
-The real kicker is, Dean and Clavet themselves paid a pretty strong price. As part of a personal lawsuit between the two former business partners, Dean stated in 2018 that the company had loses of over $14 million in 2015 and its operations throughout Northern New England "were in trouble." As noted in the very first chart above, Electricity Maine made up 81 percent of the market in that year.
+The real kicker is, Dean and Clavet themselves paid a pretty strong price. As part of a personal lawsuit between the two former business partners, Dean stated in 2018 that the company had losses of over $14 million in 2015 and its operations throughout Northern New England "were in trouble." As noted in the very first chart above, Electricity Maine made up 81 percent of the market in that year.
 
 > BDN: [Electricity company overcharged customers millions, but was still losing money](https://www.bangordailynews.com/2018/05/22/energy/while-electricity-maine-overcharged-customers-millions-it-was-still-losing-money/)
 
@@ -541,7 +530,7 @@ Confusion around this separation is another key part of this story because the c
 
 Where Clavet said he and Dean had trouble acquiring customers with direct mail, their successor, Spark Energy, and other retail electric suppliers turned to other marketing tactics to get customers to sign up. 
 
-In many cases, regulators faced complaints that these salespeople were either misrepresenting themselves as power company employees or letting the customers think as much. They could use this relationship two ways: channeling customers ire towards conversion to their power supply and also fueling that ire from confusion over how a power bill is broken out. 
+In many cases, regulators faced complaints that these salespeople were either misrepresenting themselves as power company employees or letting the customers think as much. They could use this relationship two ways: channeling customers’ ire toward conversion to their power supply and also fueling that ire from confusion over how a power bill is broken out. 
 
 > BDN: [Electricity sellers use Facebook to cash in on complaints about surging CMP bills](https://www.bangordailynews.com/2018/03/09/mainefocus/electricity-sellers-use-facebook-to-cash-in-on-complaints-about-surging-cmp-bills/)
 
